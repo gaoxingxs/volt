@@ -224,11 +224,12 @@ impl ToolboxApp {
 
                 ui.spacer();
 
-                // 底部运行状态卡片 + 外观快捷切换
-                ui.card().px(12).py(10).gap(8).children(|ui| {
-                    ui.row().items_center().justify_between().children(|ui| {
+                // 底部运行状态卡片 + 分段式外观快捷切换
+                let theme = ui.theme();
+                ui.card().w_fill().px(12).py(10).gap(10).children(|ui| {
+                    ui.row().w_fill().items_center().justify_between().children(|ui| {
                         ui.row().items_center().gap(6).children(|ui| {
-                            ui.icon(IconName::Cpu);
+                            ui.icon(IconName::Cpu).text_color(theme.muted_foreground);
                             ui.text("活跃任务").text_sm().muted();
                         });
                         if running > 0 {
@@ -240,17 +241,45 @@ impl ToolboxApp {
 
                     ui.separator();
 
-                    ui.row().items_center().justify_between().children(|ui| {
+                    ui.row().w_fill().items_center().justify_between().children(|ui| {
                         ui.text("外观").text_sm().muted();
-                        let (icon, label, next) = match self.appearance {
-                            Appearance::System => (IconName::Monitor, "系统", Appearance::Light),
-                            Appearance::Light => (IconName::Sun, "浅色", Appearance::Dark),
-                            Appearance::Dark => (IconName::Moon, "深色", Appearance::System),
-                        };
-                        if ui.button(label).icon(icon).outline().small().clicked() {
-                            self.appearance = next;
-                            ui.set_appearance(next);
-                        }
+                        ui.row()
+                            .items_center()
+                            .gap(2)
+                            .p(2)
+                            .rounded_md()
+                            .bg_muted()
+                            .children(|ui| {
+                                let modes = [
+                                    (Appearance::System, IconName::Monitor, "跟随系统"),
+                                    (Appearance::Light, IconName::Sun, "浅色模式"),
+                                    (Appearance::Dark, IconName::Moon, "深色模式"),
+                                ];
+                                for (mode, icon, tip) in modes {
+                                    let is_cur = self.appearance == mode;
+                                    let clicked = if is_cur {
+                                        ui.button(tip)
+                                            .icon(icon)
+                                            .icon_only()
+                                            .tooltip(tip)
+                                            .primary()
+                                            .small()
+                                            .clicked()
+                                    } else {
+                                        ui.button(tip)
+                                            .icon(icon)
+                                            .icon_only()
+                                            .tooltip(tip)
+                                            .ghost()
+                                            .small()
+                                            .clicked()
+                                    };
+                                    if clicked {
+                                        self.appearance = mode;
+                                        ui.set_appearance(mode);
+                                    }
+                                }
+                            });
                     });
                 });
             });
