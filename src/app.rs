@@ -5,6 +5,7 @@ use crate::config::{
 use crate::net_probe::ProbeScheduler;
 use crate::runner::{TaskManager, TaskStatus};
 use crate::shell_detect::{DetectedShell, detect_shells};
+use crate::tray::TrayController;
 use cpui::{App, Appearance, Bitmap, FileDialog, Ui, Window};
 use cpui_icons::IconName;
 
@@ -29,6 +30,7 @@ pub struct ToolboxApp {
     shells: Vec<DetectedShell>,
     tasks: TaskManager,
     probes: ProbeScheduler,
+    tray: TrayController,
     selected_task_id: Option<u64>,
     show_bat_form: bool,
     show_cmd_form: bool,
@@ -93,6 +95,7 @@ impl ToolboxApp {
             shells,
             tasks,
             probes,
+            tray: TrayController::new(),
             selected_task_id: None,
             new_bat_name: String::new(),
             new_bat_path: String::new(),
@@ -212,37 +215,12 @@ impl ToolboxApp {
                 ui.separator();
 
                 ui.sidebar_label("工作台");
-
-                if bat_count > 0 {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::BatScripts, "BAT 脚本")
-                        .icon(IconName::FileShell)
-                        .badge(bat_count.to_string());
-                } else {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::BatScripts, "BAT 脚本")
-                        .icon(IconName::FileShell);
-                }
-
-                if cmd_count > 0 {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::TerminalCommands, "终端命令")
-                        .icon(IconName::Terminal)
-                        .badge(cmd_count.to_string());
-                } else {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::TerminalCommands, "终端命令")
-                        .icon(IconName::Terminal);
-                }
-
-                if probe_count > 0 {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::WebsiteProbes, "网站探测")
-                        .icon(IconName::Globe)
-                        .badge(probe_count.to_string());
-                } else {
-                    ui.sidebar_item(&mut self.tab, ActiveTab::WebsiteProbes, "网站探测")
-                        .icon(IconName::Globe);
-                }
+                render_nav_item(ui, &mut self.tab, ActiveTab::BatScripts, "BAT 脚本", IconName::FileShell, bat_count);
+                render_nav_item(ui, &mut self.tab, ActiveTab::TerminalCommands, "终端命令", IconName::Terminal, cmd_count);
+                render_nav_item(ui, &mut self.tab, ActiveTab::WebsiteProbes, "网站探测", IconName::Globe, probe_count);
 
                 ui.sidebar_label("系统");
-                ui.sidebar_item(&mut self.tab, ActiveTab::Settings, "开机与设置")
-                    .icon(IconName::Settings);
+                render_nav_item(ui, &mut self.tab, ActiveTab::Settings, "开机与设置", IconName::Settings, 0);
 
                 ui.spacer();
 
@@ -858,7 +836,7 @@ impl ToolboxApp {
     fn render_settings_tab(&mut self, ui: &mut Ui<'_>) {
         ui.column().gap(2).children(|ui| {
             ui.heading("开机与系统设置");
-            ui.text("管理开机自启、界面主题外观与本机配置路径").text_sm().muted();
+            ui.text("管理开机自启、关闭窗口后台驻留、界面主题外观与本机配置路径").text_sm().muted();
         });
 
         ui.card().w_fill().p(16).gap(14).children(|ui| {
@@ -885,6 +863,29 @@ impl ToolboxApp {
                                 .danger();
                         }
                     }
+                }
+            });
+
+            ui.separator();
+
+            ui.row().w_fill().items_center().justify_between().children(|ui| {
+                ui.column().gap(2).children(|ui| {
+                    ui.text("关闭窗口时在后台运行").font_semibold();
+                    ui.text("开启后点击右上角关闭按钮将隐藏到状态栏托盘图标，脚本与网站探测继续在后台运行")
+                        .text_sm()
+                        .muted();
+                });
+                let mut to_tray = self.config.close_to_tray;
+                if ui.switch(&mut to_tray, "").changed() {
+                    self.config.close_to_tray = to_tray;
+                    self.config.save();
+                    ui.toast(if to_tray {
+                        "关闭窗口将最小化到托盘后台运行"
+                    } else {
+                        "关闭窗口将直接退出程序"
+                    })
+                    .icon(IconName::Settings)
+                    .success();
                 }
             });
 
@@ -1000,6 +1001,52 @@ impl ToolboxApp {
     }
 }
 
+fn render_nav_item(
+    ui: &mut Ui<'_>,
+    current: &mut ActiveTab,
+    value: ActiveTab,
+    label: &str,
+    icon: IconName,
+    count: usize,
+) {
+    let active = *current == value;
+    let theme = ui.theme();
+    let (_, resp) = ui
+        .row()
+        .w_fill()
+        .items_center()
+        .justify_between()
+        .px(10)
+        .py(8)
+        .rounded_md()
+        .when(active, |c| c.bg(theme.accent).shadow_sm())
+        .when(!active, |c| c.hover(|s| s.bg(theme.surface)))
+        .children_with_response(|ui| {
+            ui.row().items_center().gap(8).children(|ui| {
+                if active {
+                    ui.icon(icon).text_color(theme.accent_foreground);
+                    ui.text(label).font_semibold().text_color(theme.accent_foreground);
+                } else {
+                    ui.icon(icon).text_color(theme.muted_foreground);
+                    ui.text(label).text_color(theme.foreground);
+                }
+            });
+            if count > 0 {
+                if active {
+                    ui.text(count.to_string())
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(theme.accent_foreground);
+                } else {
+                    ui.text(count.to_string()).text_sm().muted();
+                }
+            }
+        });
+    if resp.clicked() {
+        *current = value;
+    }
+}
+
 fn render_status_badge(ui: &mut Ui<'_>, status: &TaskStatus, pid: Option<u32>) {
     match status {
         TaskStatus::Idle => {
@@ -1049,6 +1096,9 @@ impl App for ToolboxApp {
     }
 
     fn close_requested(&mut self, _window: Window) -> bool {
+        if self.config.close_to_tray && self.tray.hide_to_tray(self.tasks.clone()) {
+            return false;
+        }
         // 优雅退出：关闭所有托管子进程与 Windows Job Object，防止残留孤儿进程
         self.tasks.stop_all();
         true
