@@ -225,7 +225,7 @@ impl ToolboxApp {
                 ui.spacer();
 
                 // 底部运行状态卡片 + 外观快捷切换
-                ui.card().p(10).gap(8).children(|ui| {
+                ui.card().px(12).py(10).gap(8).children(|ui| {
                     ui.row().items_center().justify_between().children(|ui| {
                         ui.row().items_center().gap(6).children(|ui| {
                             ui.icon(IconName::Cpu);
@@ -247,7 +247,7 @@ impl ToolboxApp {
                             Appearance::Light => (IconName::Sun, "浅色", Appearance::Dark),
                             Appearance::Dark => (IconName::Moon, "深色", Appearance::System),
                         };
-                        if ui.button(label).icon(icon).ghost().small().clicked() {
+                        if ui.button(label).icon(icon).outline().small().clicked() {
                             self.appearance = next;
                             ui.set_appearance(next);
                         }
@@ -966,13 +966,13 @@ impl ToolboxApp {
                     ui.text("环形缓冲上限 256 KB").text_sm().muted();
                 });
                 ui.row().items_center().gap(6).children(|ui| {
-                    if ui.button("复制").icon(IconName::Copy).ghost().small().clicked() {
+                    if ui.button("复制").icon(IconName::Copy).outline().small().clicked() {
                         copy_now = true;
                     }
-                    if ui.button("清空").icon(IconName::Eraser).ghost().small().clicked() {
+                    if ui.button("清空").icon(IconName::Eraser).outline().small().clicked() {
                         clear_now = true;
                     }
-                    if ui.button("关闭").icon(IconName::Close).icon_only().tooltip("关闭日志").ghost().small().clicked() {
+                    if ui.button("关闭").icon(IconName::Close).icon_only().tooltip("关闭日志").outline().small().clicked() {
                         close_drawer = true;
                     }
                 });
