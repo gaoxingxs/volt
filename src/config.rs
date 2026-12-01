@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum BatPausePolicy {
-    /// 检测到 pause / 请按任意键继续 时自动发送回车
+    /// 检测到 pause / Press any key / 按任意键 时自动发送回车
     AutoPressKey,
     /// 保持等待，由用户在界面点击“发送回车”
     ManualWait,
@@ -67,6 +67,9 @@ pub struct ProbeTargetConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppConfig {
     pub launch_on_boot: bool,
+    /// 关闭主窗口时是否隐藏到系统托盘后台运行（false 表示直接退出）
+    #[serde(default)]
+    pub close_to_tray: bool,
     pub next_id: u64,
     pub bat_tasks: Vec<BatTaskConfig>,
     pub command_tasks: Vec<CommandTaskConfig>,

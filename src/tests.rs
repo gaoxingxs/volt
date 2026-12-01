@@ -173,3 +173,13 @@ fn test_offscreen_render_light_and_dark_themes() {
         assert_eq!(snap.pixels.len(), 1080 * 720);
     }
 }
+
+#[test]
+fn test_pause_prompt_detection_covers_close_and_chinese_variants() {
+    use crate::runner::looks_like_pause_prompt;
+    assert!(looks_like_pause_prompt("Press any key to close"));
+    assert!(looks_like_pause_prompt("Press any key to continue . . ."));
+    assert!(looks_like_pause_prompt("请按任意键继续"));
+    assert!(looks_like_pause_prompt("按任意键关闭窗口"));
+    assert!(!looks_like_pause_prompt("[OK] 系统代理已关闭"));
+}

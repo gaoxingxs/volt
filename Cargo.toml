@@ -1,6 +1,6 @@
 [package]
 name = "volt"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 rust-version = "1.89"
 description = "Volt — 极速跨平台桌面工作台：BAT静默托管与自动按键、终端探测与一键执行、进程端口监听、网站代理探测、开机自启"
@@ -13,6 +13,7 @@ serde_json = "1"
 ureq = { version = "2", default-features = false, features = ["tls", "socks-proxy"] }
 
 [target.'cfg(windows)'.dependencies]
+tray-icon = "0.19"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -23,6 +24,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_Networking_WinSock",
     "Win32_System_Registry",
     "Win32_System_Console",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 # 借鉴 DEEIX-AI/Winc 的分层优化策略：

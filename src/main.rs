@@ -9,6 +9,7 @@ mod notify;
 mod port_watch;
 mod runner;
 mod shell_detect;
+mod tray;
 
 #[cfg(test)]
 mod tests;

@@ -3,11 +3,11 @@ use crate::port_watch::{ListeningPort, find_listening_ports_for_tree};
 use crate::shell_detect::{DetectedShell, split_command_args};
 use cpui::Waker;
 use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const MAX_LOG_BYTES: usize = 256 * 1024;
 
@@ -48,16 +48,17 @@ impl Default for RuntimeTaskState {
 
 impl RuntimeTaskState {
     pub fn push_log(&mut self, line: &str) {
-        for &b in line.as_bytes() {
+        self.push_raw_bytes(line.as_bytes());
+        self.push_raw_bytes(b"\n");
+    }
+
+    pub fn push_raw_bytes(&mut self, bytes: &[u8]) {
+        for &b in bytes {
             if self.log_buf.len() >= MAX_LOG_BYTES {
                 self.log_buf.pop_front();
             }
             self.log_buf.push_back(b);
         }
-        if self.log_buf.len() >= MAX_LOG_BYTES {
-            self.log_buf.pop_front();
-        }
-        self.log_buf.push_back(b'\n');
     }
 
     pub fn log_text(&self) -> String {
@@ -205,24 +206,49 @@ impl TaskManager {
         }
         self.wake_ui();
 
-        if let Some(out) = stdout {
+        if let Some(mut out) = stdout {
             let mgr = self.clone();
             thread::spawn(move || {
-                let reader = BufReader::new(out);
-                for line in reader.lines().map_while(Result::ok) {
-                    let is_pause = looks_like_pause_prompt(&line);
+                let mut buf = [0u8; 2048];
+                let mut tail_window = String::new();
+                let mut last_auto_press: Option<Instant> = None;
+
+                while let Ok(n) = out.read(&mut buf) {
+                    if n == 0 {
+                        break;
+                    }
+                    let chunk = &buf[..n];
+                    let text = String::from_utf8_lossy(chunk);
+                    tail_window.push_str(&text);
+                    if tail_window.len() > 256 {
+                        let start = tail_window.len() - 256;
+                        let safe = tail_window
+                            .char_indices()
+                            .find(|(idx, _)| *idx >= start)
+                            .map(|(idx, _)| idx)
+                            .unwrap_or(0);
+                        tail_window.drain(..safe);
+                    }
+
+                    let is_pause = looks_like_pause_prompt(&tail_window);
+                    let can_auto_fire = last_auto_press
+                        .map(|t| t.elapsed() >= Duration::from_millis(500))
+                        .unwrap_or(true);
+
                     {
                         let mut map = mgr.states.lock().unwrap();
                         if let Some(st) = map.get_mut(&id) {
-                            st.push_log(&line);
+                            st.push_raw_bytes(chunk);
                             if is_pause {
-                                if auto_press_key {
+                                if auto_press_key && can_auto_fire {
                                     if let Some(ref mut sin) = st.stdin {
                                         let _ = sin.write_all(b"\r\n");
                                         let _ = sin.flush();
-                                        st.push_log("[自动处理] 检测到暂停提示，已自动发送回车继续");
+                                        st.push_log("\n[自动处理] 检测到按键等待提示，已自动发送回车继续");
+                                        last_auto_press = Some(Instant::now());
+                                        tail_window.clear();
                                     }
-                                } else {
+                                } else if !auto_press_key {
                                     st.status = TaskStatus::WaitingForKey;
                                 }
                             }
@@ -252,7 +278,7 @@ impl TaskManager {
         let mgr = self.clone();
         thread::spawn(move || {
             loop {
-                thread::sleep(Duration::from_millis(1500));
+                thread::sleep(Duration::from_millis(1000));
                 let ports = find_listening_ports_for_tree(pid);
                 let mut changed = false;
                 let mut done = false;
@@ -352,10 +378,12 @@ impl TaskManager {
     }
 }
 
-fn looks_like_pause_prompt(line: &str) -> bool {
-    let lower = line.to_ascii_lowercase();
-    lower.contains("press any key to continue")
-        || line.contains("请按任意键继续")
+/// 检测常见的脚本暂停等待提示（覆盖无换行符输出与中英文常见变体）。
+pub fn looks_like_pause_prompt(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("press any key")
+        || lower.contains("hit any key")
+        || text.contains("按任意键")
         || lower.contains("pause")
 }
 
