@@ -1,0 +1,53 @@
+[package]
+name = "volt"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Volt — 极速跨平台桌面工作台：BAT静默托管与自动按键、终端探测与一键执行、进程端口监听、网站代理探测、开机自启"
+
+[dependencies]
+cpui = "0.1.1"
+cpui-icons = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["tls", "socks-proxy"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_JobObjects",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_System_Registry",
+    "Win32_System_Console",
+] }
+
+# 借鉴 DEEIX-AI/Winc 的分层优化策略：
+# 开发模式下给依赖开 opt-level=2，保证 CPU 渲染交互丝滑，同时保持本 crate 编译飞快
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+# Release 全局使用 opt-level=2 + fat LTO，避免全局 "s"/"z" 拖慢 CPU 软件渲染约 80%
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# 非热点依赖按体积优化，显著缩小二进制体积
+[profile.release.package."*"]
+opt-level = "s"
+
+# CPU 渲染核心与字形光栅化保持 opt-level=2 满速
+[profile.release.package.cpui-render]
+opt-level = 2
